@@ -51,7 +51,7 @@ def create_layout(arch="x64"):
     if os.path.exists(cmd_src):
         shutil.copy(cmd_src, exe_dest)
     else:
-        exe_dest.write_bytes(b"MZ" + b"\x00" * 100)  # Dummy stub if not on Windows host
+        exe_dest.write_bytes(b"MZ" + b"\x00" * 100)
 
     # Startup batch script
     (layout_dir / "startup.cmd").write_text('@echo off\npython "%~dp0app.py"\npause\n')
@@ -96,7 +96,8 @@ if __name__ == "__main__":
     manifest = f'''<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-         IgnorableNamespaces="uap">
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
   <Identity Name="{IDENTITY_NAME}"
             Publisher="{PUBLISHER}"
             Version="1.0.0.0"
@@ -123,6 +124,9 @@ if __name__ == "__main__":
       </uap:VisualElements>
     </Application>
   </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
 </Package>
 '''
     (layout_dir / "AppxManifest.xml").write_text(manifest)
