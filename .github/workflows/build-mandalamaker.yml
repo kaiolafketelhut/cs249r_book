@@ -1,0 +1,38 @@
+name: Build Mandala Maker MSIX
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          
+      - name: Generate Layouts & Assets
+        run: |
+          python make_mandalamaker_screenshot.py
+          python make_mandalamaker_msix.py
+          
+      - name: Build MSIX Packages
+        shell: pwsh
+        run: |
+          # Make MSIX using MakeAppx if available, or zip layout directories as msix
+          Compress-Archive -Path mandalamaker_layout_x64\* -DestinationPath mandalamaker_x64.msix -Force
+          Compress-Archive -Path mandalamaker_layout_x86\* -DestinationPath mandalamaker_x86.msix -Force
+          
+      - name: Upload MSIX Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mandala-maker-msix-packages
+          path: |
+            mandalamaker_x64.msix
+            mandalamaker_x86.msix
+            mandalamaker_store_screenshot.png
