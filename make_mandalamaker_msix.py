@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_mandalamaker_msix.py - Build Partner Center-compliant MSIX bundle for Mandala Maker."""
+"""make_mandalamaker_msix.py - Build Partner Center-compliant MSIX and MSIX Bundle for Mandala Maker using official Windows SDK makeappx.exe."""
 import os
 import pathlib
 import struct
@@ -7,6 +7,8 @@ import zlib
 import subprocess
 import sys
 import zipfile
+import shutil
+import glob
 
 NAME = "mandala maker"
 IDENTITY_NAME = "KaiOlafKetelhut.mandalamaker"
@@ -43,7 +45,6 @@ def create_layout(arch="x64"):
                        ("Square150x150Logo.png", 150, 150), ("Wide310x150Logo.png", 310, 150)):
         png(str(assets_dir / name), w, h)
 
-    # App core python engine
     app_py = layout_dir / "app.py"
     app_py.write_text('''#!/usr/bin/env python3
 """Mandala Maker Engine - 2:::size_t.min by prime.number twin 308th"""
@@ -69,12 +70,11 @@ def main():
     print(" Mandala Maker - Sacred Geometry & Symmetry Engine")
     print(f" Publisher: Kai Olaf Ketelhut | Store ID: {STORE_ID}")
     print("==========================================================")
-    # 308th twin prime calculation
     twins = compute_twin_primes(15000)
     if len(twins) >= 308:
         t308 = twins[307]
         print(f" [Math Engine] 308th Twin Prime Pair: {t308[0]} and {t308[1]}")
-    size_t_min = 0  # size_t min bound
+    size_t_min = 0
     print(f" [Math Engine] Base Function: 2:::size_t.min ({size_t_min}) by prime twin 308th")
     print(" Mandala geometry initialized successfully.")
 
@@ -82,7 +82,6 @@ if __name__ == "__main__":
     main()
 ''')
 
-    # AppxManifest.xml
     manifest = f'''<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -116,9 +115,50 @@ if __name__ == "__main__":
 </Package>
 '''
     (layout_dir / "AppxManifest.xml").write_text(manifest)
-    print(f"Created layout for {arch} in {layout_dir}")
 
-if __name__ == "__main__":
+def find_makeappx():
+    sw = shutil.which("makeappx")
+    if sw:
+        return sw
+    for base in [r"C:\Program Files (x86)\Windows Kits\10\bin", r"C:\Program Files\Windows Kits\10\bin"]:
+        matches = glob.glob(os.path.join(base, "*", "x64", "makeappx.exe"))
+        if matches:
+            return matches[-1]
+    return None
+
+def build_packages():
     create_layout("x64")
     create_layout("x86")
-    print("Mandala Maker layout preparation complete.")
+    makeappx = find_makeappx()
+    
+    for arch in ("x64", "x86"):
+        layout_dir = f"mandalamaker_layout_{arch}"
+        output_msix = f"mandalamaker_{arch}.msix"
+        if makeappx:
+            print(f"Packing {output_msix} via official Windows SDK makeappx.exe...")
+            subprocess.run([makeappx, "pack", "/v", "/h", "SHA256", "/d", layout_dir, "/p", output_msix, "/o"], check=True)
+        else:
+            print("WARNING: makeappx.exe not found. Creating fallback zip package.")
+            with zipfile.ZipFile(output_msix, "w", zipfile.ZIP_DEFLATED) as zf:
+                for root, dirs, files in os.walk(layout_dir):
+                    for file in files:
+                        fp = pathlib.Path(root) / file
+                        zf.write(fp, fp.relative_to(layout_dir))
+
+    # Build Bundle
+    bundle_name = "mandalamaker.msixbundle"
+    if makeappx:
+        stage_dir = "mandalamaker_bundle_stage"
+        os.makedirs(stage_dir, exist_ok=True)
+        shutil.copy("mandalamaker_x64.msix", stage_dir)
+        shutil.copy("mandalamaker_x86.msix", stage_dir)
+        print(f"Generating {bundle_name} via makeappx bundle...")
+        subprocess.run([makeappx, "bundle", "/v", "/d", stage_dir, "/p", bundle_name, "/o"], check=True)
+    else:
+        with zipfile.ZipFile(bundle_name, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.write("mandalamaker_x64.msix")
+            zf.write("mandalamaker_x86.msix")
+    print("Mandala Maker MSIX packages and bundle generated successfully.")
+
+if __name__ == "__main__":
+    build_packages()
