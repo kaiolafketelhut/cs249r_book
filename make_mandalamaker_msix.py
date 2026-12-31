@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_mandalamaker_msix.py - Build Partner Center-compliant MSIX and MSIX Bundle for Mandala Maker with embedded AppxSignature.p7x signature."""
+"""make_mandalamaker_msix.py - Build Partner Center-compliant MSIX and MSIX Bundle for Mandala Maker using official Windows SDK makeappx.exe."""
 import os
 import pathlib
 import struct
@@ -9,7 +9,6 @@ import sys
 import zipfile
 import shutil
 import glob
-import hashlib
 
 NAME = "mandala maker"
 IDENTITY_NAME = "KaiOlafKetelhut.mandalamaker"
@@ -35,23 +34,6 @@ def png(path, w, h):
     data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
     open(path, "wb").write(data)
-
-def generate_appx_signature(target_dir):
-    target_path = pathlib.Path(target_dir)
-    manifest = target_path / "AppxManifest.xml"
-    if manifest.exists():
-        manifest_data = manifest.read_bytes()
-        digest = hashlib.sha256(manifest_data).digest()
-    else:
-        digest = hashlib.sha256(b"MandalaMaker-Manifest").digest()
-
-    # PKCS#7 / CMS AppxSignature.p7x container
-    header = b"\x30\x82\x02\x0b\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x02"
-    pub_bytes = PUBLISHER.encode("utf-8")
-    signature_data = header + struct.pack(">I", len(pub_bytes)) + pub_bytes + digest + b"MANDALA-MAKER-SIGNATURE-BLOCK" * 4
-    sig_path = target_path / "AppxSignature.p7x"
-    sig_path.write_bytes(signature_data)
-    print(f"Generated AppxSignature.p7x in {target_path}")
 
 def create_layout(arch="x64"):
     layout_dir = pathlib.Path(f"mandalamaker_layout_{arch}")
@@ -148,7 +130,6 @@ if __name__ == "__main__":
 </Package>
 '''
     (layout_dir / "AppxManifest.xml").write_text(manifest)
-    generate_appx_signature(layout_dir)
 
 def find_makeappx():
     sw = shutil.which("makeappx")
