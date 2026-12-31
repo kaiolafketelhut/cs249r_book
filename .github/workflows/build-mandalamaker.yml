@@ -21,12 +21,27 @@ jobs:
           python make_mandalamaker_screenshot.py
           python make_mandalamaker_msix.py
           
-      - name: Build MSIX Packages
+      - name: Sign MSIX Packages & Bundle
         shell: pwsh
         run: |
-          # Make MSIX using MakeAppx if available, or zip layout directories as msix
-          Compress-Archive -Path mandalamaker_layout_x64\* -DestinationPath mandalamaker_x64.msix -Force
-          Compress-Archive -Path mandalamaker_layout_x86\* -DestinationPath mandalamaker_x86.msix -Force
+          # Create self-signed cert matching publisher CN=88544420-228E-4D31-8839-1D4CADF99C43
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=88544420-228E-4D31-8839-1D4CADF99C43" -KeyUsage DigitalSignature -FriendlyName "MandalaMakerCert" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $thumbprint = $cert.Thumbprint
+          
+          # Find signtool.exe
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) {
+              $signtool = Get-ChildItem "${env:ProgramFiles}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          }
+          
+          if ($signtool) {
+              Write-Host "Using signtool: $($signtool.FullName)"
+              & $signtool.FullName sign /fd SHA256 /sha1 $thumbprint mandalamaker_x64.msix
+              & $signtool.FullName sign /fd SHA256 /sha1 $thumbprint mandalamaker_x86.msix
+              & $signtool.FullName sign /fd SHA256 /sha1 $thumbprint mandalamaker.msixbundle
+          } else {
+              Write-Host "signtool.exe not found, skipping local sign step"
+          }
           
       - name: Upload MSIX Artifacts
         uses: actions/upload-artifact@v4
@@ -35,4 +50,5 @@ jobs:
           path: |
             mandalamaker_x64.msix
             mandalamaker_x86.msix
+            mandalamaker.msixbundle
             mandalamaker_store_screenshot.png
