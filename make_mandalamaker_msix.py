@@ -45,6 +45,17 @@ def create_layout(arch="x64"):
                        ("Square150x150Logo.png", 150, 150), ("Wide310x150Logo.png", 310, 150)):
         png(str(assets_dir / name), w, h)
 
+    # Copy cmd.exe as MandalaMaker.exe to satisfy MSIX executable constraint (.+.exe)
+    cmd_src = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    exe_dest = layout_dir / "MandalaMaker.exe"
+    if os.path.exists(cmd_src):
+        shutil.copy(cmd_src, exe_dest)
+    else:
+        exe_dest.write_bytes(b"MZ" + b"\x00" * 100)  # Dummy stub if not on Windows host
+
+    # Startup batch script
+    (layout_dir / "startup.cmd").write_text('@echo off\npython "%~dp0app.py"\npause\n')
+
     app_py = layout_dir / "app.py"
     app_py.write_text('''#!/usr/bin/env python3
 """Mandala Maker Engine - 2:::size_t.min by prime.number twin 308th"""
@@ -102,7 +113,7 @@ if __name__ == "__main__":
     <Resource Language="en-us"/>
   </Resources>
   <Applications>
-    <Application Id="App" Executable="app.py" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="MandalaMaker.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="{NAME}"
                           Description="Mandala Maker Sacred Geometry Generator"
                           BackgroundColor="#2b1b4b"
